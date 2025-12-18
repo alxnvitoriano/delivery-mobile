@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Enums para status fixos
+enum UserRole {
+  customer
+  restaurant_owner
+  admin
+}
+
+enum OrderStatus {
+  pending
+  accepted
+  preparing
+  ready_for_pickup
+  completed
+  cancelled
+}
+
+// Perfil do Usuário (Sincronizado com Supabase Auth)
+model Profile {
+  id        String   @id
+  email     String?
+  role      UserRole @default(customer)
+  fullName  String?  @map("full_name")
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  restaurants Restaurant[] // Um dono pode ter vários restaurantes
+  orders      Order[]      // Histórico de pedidos do cliente
+
+  @@map("profiles")
+}
+
+model Restaurant {
+  id          String   @id @default(uuid())
+  ownerId     String   @map("owner_id")
+  name        String
+  slug        String   @unique // Para URL direcionada para o restaurante: delivery.com/nome-do-restaurante
+  description String?
+  imageUrl    String?  @map("image_url")
+  isOpen      Boolean  @default(false) @map("is_open")
+  address     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  owner      Profile    @relation(fields: [ownerId], references: [id])
+  categories Category[]
+  products   Product[]
+  orders     Order[]
+
+  @@map("restaurants")
+}
+
+model Category {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  name         String
+  sortOrder    Int      @default(0) @map("sort_order")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  products   Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  categoryId   String?  @map("category_id")
+  name         String
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  imageUrl     String?  @map("image_url")
+  isAvailable  Boolean  @default(true) @map("is_available")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id])
+  category   Category?   @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("products")
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  restaurantId  String      @map("restaurant_id")
+  customerId    String?     @map("customer_id")
+  customerName  String      @map("customer_name")
+  customerPhone String?     @map("customer_phone")
+  status        OrderStatus @default(pending)
+  total         Decimal     @db.Decimal(10, 2)
+  paymentMethod String?     @map("payment_method")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id])
+  customer   Profile?    @relation(fields: [customerId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String  @id @default(uuid())
+  orderId     String  @map("order_id")
+  productId   String  @map("product_id")
+  quantity    Int
+  unitPrice   Decimal @map("unit_price") @db.Decimal(10, 2)
+  observation String?
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
